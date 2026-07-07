@@ -2,32 +2,30 @@
 <html lang="pt-BR">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Trilha Financeira — Jul/26 a Jun/27</title>
 
-<!-- ===== PWA: manifest, ícones e meta tags (adicionado, nada abaixo foi alterado) ===== -->
-<link rel="manifest" href="manifest.json">
-<meta name="theme-color" content="#0e1b26">
+<!-- PWA: manifest -->
+<link rel="manifest" href="./manifest.json">
 
-<!-- Android / Chrome / Edge / Samsung Internet -->
+<!-- PWA: cor de tema (barra de status/Android) -->
+<meta name="theme-color" content="#0e1b26">
+<meta name="color-scheme" content="dark">
+
+<!-- PWA: Android / Chrome / Edge / Samsung Internet -->
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="application-name" content="Trilha Financeira">
-<meta name="msapplication-TileColor" content="#0e1b26">
-<meta name="msapplication-TileImage" content="icons/icon-192.png">
-<meta name="msapplication-config" content="none">
 
-<!-- iOS / Safari (compatibilidade extra, caso abram num iPhone/iPad) -->
+<!-- PWA: iOS/Apple (mantém compatibilidade caso abra em iPhone/iPad também) -->
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Trilha Financeira">
-<link rel="apple-touch-icon" sizes="192x192" href="icons/icon-192.png">
-<link rel="apple-touch-icon" sizes="512x512" href="icons/icon-512.png">
+<link rel="apple-touch-icon" href="./icons/icon-192.png">
 
-<!-- Favicon -->
-<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
-<link rel="icon" type="image/png" sizes="512x512" href="icons/icon-512.png">
-<link rel="shortcut icon" href="favicon.ico">
-<!-- ===== fim do bloco PWA ===== -->
+<!-- Favicon / ícones -->
+<link rel="icon" href="./favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
+<link rel="icon" type="image/png" sizes="512x512" href="./icons/icon-512.png">
 
 <style>
   :root{
@@ -445,6 +443,19 @@ function saveState(){
 function fmt(n){ return 'R$ ' + Math.round(n).toLocaleString('pt-BR'); }
 function fmt2(n){ return 'R$ ' + n.toLocaleString('pt-BR', {minimumFractionDigits:2, maximumFractionDigits:2}); }
 
+function updateMonthBadge(monthKey){
+  const boxes = document.querySelectorAll(`input[id^="chk-${monthKey}-"]`);
+  let total = 0, paid = 0;
+  boxes.forEach(b=>{
+    const v = parseFloat(b.dataset.value)||0;
+    total += v;
+    if(b.checked) paid += v;
+  });
+  const remaining = total - paid;
+  const badge = document.getElementById('badge-'+monthKey);
+  if(badge) badge.textContent = (remaining>0?'−':'') + fmt(remaining);
+}
+
 function activeItems(m){
   return m.itemRefs
     .filter(r => CATALOG[r.catKey])
@@ -488,7 +499,7 @@ function renderAll(){
       const isLast = /última/.test(i.parc||'');
       const cid = 'chk-'+m.key+'-'+ridx;
       return `<tr class="row-item ${isLast?'milestone-row':''}">
-        <td class="chk-cell"><input type="checkbox" id="${cid}" onchange="this.closest('tr').classList.toggle('checked', this.checked)"></td>
+        <td class="chk-cell"><input type="checkbox" id="${cid}" data-value="${i.value}" onchange="this.closest('tr').classList.toggle('checked', this.checked); updateMonthBadge('${m.key}')"></td>
         <td class="day-cell"><span class="day-badge">${i.day===null?'—':i.day}</span></td>
         <td><span class="item-name"><span class="cat-dot" style="background:${cat.color}"></span>${i.name}</span></td>
         <td class="val">${fmt(i.value)}</td>
@@ -510,7 +521,7 @@ function renderAll(){
         <div class="mtitle"><div class="mn">${m.name}<span class="my"> · ${m.year}</span></div></div>
         <div class="badges">
           ${m.finalMonth?'<span class="badge milestone">🏁 final</span>':''}
-          <span class="badge saldo">${saldoMes<0?'−':''}${fmt(Math.abs(saldoMes))}</span>
+          <span class="badge saldo" id="badge-${m.key}">${saldoMes<0?'−':''}${fmt(Math.abs(saldoMes))}</span>
           <svg class="chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#8fa9bd" stroke-width="2.5"><path d="M9 18l6-6-6-6"/></svg>
         </div>
       </summary>
@@ -881,40 +892,19 @@ document.getElementById('btnConfirmAdd').addEventListener('click', ()=>{
 renderAll();
 </script>
 
-<!-- ===== PWA: registro do Service Worker (bloco novo e independente do script acima) ===== -->
+<!-- PWA: registro do Service Worker (script isolado, não interfere no app acima) -->
 <script>
-  if ('serviceWorker' in navigator) {
-    window.addEventListener('load', function () {
-      navigator.serviceWorker.register('service-worker.js')
-        .then(function (reg) {
-          // Se já existe uma versão nova esperando, ativa e recarrega uma única vez
-          if (reg.waiting) {
-            reg.waiting.postMessage('SKIP_WAITING');
-          }
-          reg.addEventListener('updatefound', function () {
-            const newWorker = reg.installing;
-            if (!newWorker) return;
-            newWorker.addEventListener('statechange', function () {
-              if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
-                newWorker.postMessage('SKIP_WAITING');
-              }
-            });
-          });
-        })
-        .catch(function (err) {
-          // Em file:// o navegador bloqueia Service Worker (exige http/https ou localhost).
-          // O app continua funcionando normalmente mesmo sem o SW registrado.
-          console.log('Service Worker não registrado:', err);
-        });
-
-      let refreshing = false;
-      navigator.serviceWorker.addEventListener('controllerchange', function () {
-        if (refreshing) return;
-        refreshing = true;
-        window.location.reload();
+if('serviceWorker' in navigator){
+  window.addEventListener('load', function(){
+    navigator.serviceWorker.register('./service-worker.js')
+      .then(function(reg){
+        console.log('Service Worker registrado:', reg.scope);
+      })
+      .catch(function(err){
+        console.error('Falha ao registrar o Service Worker:', err);
       });
-    });
-  }
+  });
+}
 </script>
 </body>
 </html>

@@ -2,7 +2,7 @@
   "name": "Trilha Financeira",
   "short_name": "Trilha",
   "description": "Planejamento financeiro mês a mês — julho/2026 a junho/2027, até a quitação do empréstimo. Contas, vencimentos, parcelas, renda registrada e editor de despesas.",
-  "id": "/",
+  "id": "./index.html",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
