@@ -2,30 +2,25 @@
 <html lang="pt-BR">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Trilha Financeira — Jul/26 a Jun/27</title>
 
-<!-- PWA: manifest -->
-<link rel="manifest" href="./manifest.json">
+<!-- PWA: manifest e ícone -->
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
 
-<!-- PWA: cor de tema (barra de status/Android) -->
+<!-- PWA: cor do tema (barra de status/splash) -->
 <meta name="theme-color" content="#0e1b26">
-<meta name="color-scheme" content="dark">
 
-<!-- PWA: Android / Chrome / Edge / Samsung Internet -->
+<!-- Android / Chrome: permite modo standalone (sem barra de endereço) -->
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="application-name" content="Trilha Financeira">
 
-<!-- PWA: iOS/Apple (mantém compatibilidade caso abra em iPhone/iPad também) -->
+<!-- iOS/Safari (compatibilidade extra, caso abram no iPhone/iPad também) -->
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Trilha Financeira">
-<link rel="apple-touch-icon" href="./icon-192.png">
-
-<!-- Favicon / ícones -->
-<link rel="icon" href="./favicon.ico" sizes="any">
-<link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png">
-<link rel="icon" type="image/png" sizes="512x512" href="./icon-512.png">
 
 <style>
   :root{
@@ -418,7 +413,7 @@ const INCOME_SOURCES = [
 const clone = (o)=>JSON.parse(JSON.stringify(o));
 const STORAGE_KEY = 'trilha_financeira_v2';
 
-let CATALOG, MONTHS, INCOME;
+let CATALOG, MONTHS, INCOME, PAID;
 
 function loadState(){
   let raw = null;
@@ -429,19 +424,28 @@ function loadState(){
       CATALOG = s.catalog || clone(DEFAULT_CATALOG);
       MONTHS = s.months || clone(DEFAULT_MONTHS);
       INCOME = s.income || {};
+      PAID = s.paid || {};
       return;
     }catch(e){}
   }
   CATALOG = clone(DEFAULT_CATALOG);
   MONTHS = clone(DEFAULT_MONTHS);
   INCOME = {};
+  PAID = {};
 }
 function saveState(){
-  try{ localStorage.setItem(STORAGE_KEY, JSON.stringify({catalog:CATALOG, months:MONTHS, income:INCOME})); }catch(e){}
+  try{ localStorage.setItem(STORAGE_KEY, JSON.stringify({catalog:CATALOG, months:MONTHS, income:INCOME, paid:PAID})); }catch(e){}
 }
 
 function fmt(n){ return 'R$ ' + Math.round(n).toLocaleString('pt-BR'); }
 function fmt2(n){ return 'R$ ' + n.toLocaleString('pt-BR', {minimumFractionDigits:2, maximumFractionDigits:2}); }
+
+function toggleExpensePaid(monthKey, catKey, checked){
+  if(!PAID[monthKey]) PAID[monthKey] = {};
+  PAID[monthKey][catKey] = checked;
+  saveState();
+  updateMonthBadge(monthKey);
+}
 
 function updateMonthBadge(monthKey){
   const boxes = document.querySelectorAll(`input[id^="chk-${monthKey}-"]`);
@@ -460,7 +464,7 @@ function activeItems(m){
   return m.itemRefs
     .filter(r => CATALOG[r.catKey])
     .map(r => ({
-      day:r.day, parc:r.parc, milestone:r.milestone,
+      day:r.day, parc:r.parc, milestone:r.milestone, catKey:r.catKey,
       name:CATALOG[r.catKey].name, cat:CATALOG[r.catKey].cat,
       value: r.valueOverride!=null ? r.valueOverride : CATALOG[r.catKey].value
     }));
@@ -497,9 +501,11 @@ function renderAll(){
     const rows = sorted.map((i, ridx)=>{
       const cat = CAT[i.cat];
       const isLast = /última/.test(i.parc||'');
-      const cid = 'chk-'+m.key+'-'+ridx;
-      return `<tr class="row-item ${isLast?'milestone-row':''}">
-        <td class="chk-cell"><input type="checkbox" id="${cid}" data-value="${i.value}" onchange="this.closest('tr').classList.toggle('checked', this.checked); updateMonthBadge('${m.key}')"></td>
+      const cid = 'chk-'+m.key+'-'+i.catKey;
+      const isPaid = !!(PAID[m.key] && PAID[m.key][i.catKey]);
+      return `<tr class="row-item ${isLast?'milestone-row':''} ${isPaid?'checked':''}">
+        <td class="chk-cell"><input type="checkbox" id="${cid}" data-value="${i.value}" ${isPaid?'checked':''}
+          onchange="this.closest('tr').classList.toggle('checked', this.checked); toggleExpensePaid('${m.key}','${i.catKey}', this.checked)"></td>
         <td class="day-cell"><span class="day-badge">${i.day===null?'—':i.day}</span></td>
         <td><span class="item-name"><span class="cat-dot" style="background:${cat.color}"></span>${i.name}</span></td>
         <td class="val">${fmt(i.value)}</td>
@@ -570,6 +576,7 @@ function renderAll(){
     `;
     monthsEl.appendChild(details);
     updateIncomeUI(m.key);
+    updateMonthBadge(m.key);
   });
 
   redrawAllOverviewCharts();
@@ -892,17 +899,25 @@ document.getElementById('btnConfirmAdd').addEventListener('click', ()=>{
 renderAll();
 </script>
 
-<!-- PWA: registro do Service Worker (script isolado, não interfere no app acima) -->
+<!-- PWA: registro do Service Worker (código isolado, não interfere na lógica do app) -->
 <script>
 if('serviceWorker' in navigator){
   window.addEventListener('load', function(){
-    navigator.serviceWorker.register('./service-worker.js')
+    navigator.serviceWorker.register('service-worker.js')
       .then(function(reg){
-        console.log('Service Worker registrado:', reg.scope);
+        // Verifica atualização de versão periodicamente
+        reg.addEventListener('updatefound', function(){
+          const novoWorker = reg.installing;
+          if(!novoWorker) return;
+          novoWorker.addEventListener('statechange', function(){
+            if(novoWorker.state === 'installed' && navigator.serviceWorker.controller){
+              // Há uma nova versão em cache pronta — assume na próxima abertura.
+              console.log('Trilha Financeira: nova versão disponível (será usada na próxima vez que o app abrir).');
+            }
+          });
+        });
       })
-      .catch(function(err){
-        console.error('Falha ao registrar o Service Worker:', err);
-      });
+      .catch(function(err){ console.log('Service Worker não pôde ser registrado:', err); });
   });
 }
 </script>

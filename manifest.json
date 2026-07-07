@@ -1,17 +1,18 @@
 {
-  "name": "Trilha Financeira",
+  "name": "Trilha Financeira — Julho/2026 a Junho/2027",
   "short_name": "Trilha",
-  "description": "Planejamento financeiro mês a mês — julho/2026 a junho/2027, até a quitação do empréstimo. Contas, vencimentos, parcelas, renda registrada e editor de despesas.",
-  "id": "./index.html",
+  "description": "Planejamento financeiro mês a mês, com despesas, renda registrada, gráficos e cálculos automáticos, até a quitação do empréstimo com o pai em junho de 2027.",
   "start_url": "./index.html",
   "scope": "./",
+  "id": "./index.html",
   "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
   "orientation": "portrait",
   "background_color": "#0e1b26",
   "theme_color": "#0e1b26",
   "lang": "pt-BR",
   "dir": "ltr",
-  "categories": ["finance", "productivity"],
+  "categories": ["finance", "productivity", "utilities"],
   "icons": [
     {
       "src": "icon-192.png",
