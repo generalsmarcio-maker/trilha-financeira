@@ -218,7 +218,7 @@
       <div class="addform" id="addForm">
         <div class="fr">
           <input type="text" id="newName" placeholder="Nome da despesa">
-          <input type="number" id="newValue" placeholder="Valor (R$)">
+          <input type="number" id="newValue" placeholder="Valor (R$)" step="0.01" inputmode="decimal">
         </div>
         <div class="fr">
           <input type="number" id="newDay" placeholder="Dia do vencimento" min="1" max="31">
@@ -303,7 +303,7 @@ const DEFAULT_MONTHS = [
   {key:'jul26', name:'Julho', year:'2026', income:3250, openingBalance:3361, itemRefs:[
     ir('emprestimoPai',6,'4/15'), ir('gasolinaMoto',6,'recorrente'), ir('netflix',6,'recorrente'),
     ir('youtube',9,'recorrente'), ir('cartaoFaturaJul',10,'—'), ir('lote',10,'recorrente'),
-    ir('gasolinaPai',13,'única'), ir('motosserra',13,'1/10'), ir('mercadoPai',13,'recorrente',false,1046),
+    ir('gasolinaPai',13,'única'), ir('motosserra',13,'1/10'), ir('mercadoPai',13,'recorrente'),
     ir('gasPai',13,'1/6'), ir('meli',18,'recorrente'), ir('tim',20,'recorrente'), ir('dentista',20,'1/4'),
   ], tip:'Feche o mês sem atrasar nada. Não compre nada novo. Se faltar, priorize renda de internet antes de qualquer bico. Não invista ainda.'},
 
@@ -437,7 +437,7 @@ function saveState(){
   try{ localStorage.setItem(STORAGE_KEY, JSON.stringify({catalog:CATALOG, months:MONTHS, income:INCOME, paid:PAID})); }catch(e){}
 }
 
-function fmt(n){ return 'R$ ' + Math.round(n).toLocaleString('pt-BR'); }
+function fmt(n){ return 'R$ ' + n.toLocaleString('pt-BR', {minimumFractionDigits:2, maximumFractionDigits:2}); }
 function fmt2(n){ return 'R$ ' + n.toLocaleString('pt-BR', {minimumFractionDigits:2, maximumFractionDigits:2}); }
 
 function toggleExpensePaid(monthKey, catKey, checked){
@@ -600,7 +600,7 @@ function buildIncomeRows(monthKey, dias){
     rows += `<tr><td class="idaycell">${d}</td>`;
     INCOME_SOURCES.forEach(src=>{
       const v = day[src.key] || '';
-      rows += `<td><input type="number" inputmode="decimal" value="${v}" placeholder="0"
+      rows += `<td><input type="number" inputmode="decimal" step="0.01" value="${v}" placeholder="0"
         onchange="setIncome('${monthKey}',${d},'${src.key}',this.value)"></td>`;
     });
     rows += `<td class="itotal" id="idaytotal-${monthKey}-${d}">R$ 0</td></tr>`;
@@ -754,7 +754,7 @@ function drawChart(containerId, saldoData, acumData, labels){
     const bx = cx - barW/2;
     const by = padT + (plotH - bh);
     bars += `<rect x="${bx.toFixed(1)}" y="${by.toFixed(1)}" width="${barW.toFixed(1)}" height="${bh.toFixed(1)}" rx="4" fill="#ef6461" opacity="0.85"/>`;
-    bars += `<text x="${cx.toFixed(1)}" y="${(by-6).toFixed(1)}" font-size="10" fill="#f3a6a4" text-anchor="middle" font-weight="600">${Math.round(saldoData[i]).toLocaleString('pt-BR')}</text>`;
+    bars += `<text x="${cx.toFixed(1)}" y="${(by-6).toFixed(1)}" font-size="10" fill="#f3a6a4" text-anchor="middle" font-weight="600">${saldoData[i].toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})}</text>`;
     const ly = padT + plotH - (Math.abs(acumData[i]) / maxAcum) * plotH;
     linePts.push([cx, ly]);
     dots += `<circle cx="${cx.toFixed(1)}" cy="${ly.toFixed(1)}" r="3" fill="#f4b942"/>`;
@@ -785,7 +785,7 @@ function renderEditor(){
       <input type="checkbox" class="edel" data-key="${key}" style="width:16px;height:16px;accent-color:#ef6461;flex:none;">
       <span class="cat-dot" style="background:${cat.color}"></span>
       <span class="ename">${c.name}</span>
-      <input type="number" class="eval" data-key="${key}" value="${c.value}"
+      <input type="number" class="eval" data-key="${key}" value="${c.value}" step="0.01" inputmode="decimal"
         onchange="updateCatalogValue('${key}', this.value)">
     `;
     el.appendChild(row);
@@ -841,6 +841,7 @@ document.getElementById('btnSaveEdits').addEventListener('click', ()=>{
     const val = parseFloat(inp.value);
     if(CATALOG[key] && !isNaN(val)) CATALOG[key].value = val;
   });
+  saveState();
   renderAll();
 });
 
