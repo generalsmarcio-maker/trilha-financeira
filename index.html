@@ -785,11 +785,21 @@ function renderEditor(){
       <input type="checkbox" class="edel" data-key="${key}" style="width:16px;height:16px;accent-color:#ef6461;flex:none;">
       <span class="cat-dot" style="background:${cat.color}"></span>
       <span class="ename">${c.name}</span>
-      <input type="number" class="eval" data-key="${key}" value="${c.value}">
+      <input type="number" class="eval" data-key="${key}" value="${c.value}"
+        onchange="updateCatalogValue('${key}', this.value)">
     `;
     el.appendChild(row);
   });
   resetDeleteArm();
+}
+
+function updateCatalogValue(key, rawValue){
+  const val = parseFloat(rawValue);
+  if(CATALOG[key] && !isNaN(val)){
+    CATALOG[key].value = val;
+    saveState();
+    renderAll();
+  }
 }
 
 let deleteArmed = false, deleteArmTimeout = null;
