@@ -147,6 +147,22 @@
 
   /* --- Editor de despesas --- */
   .editor{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin:14px 0;}
+
+  /* --- Despesas por grupo (donut) --- */
+  .cat-tabs{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;-webkit-overflow-scrolling:touch;}
+  .cat-tabs::-webkit-scrollbar{height:4px;}
+  .cat-tab{
+    flex:none;font-family:var(--f-mono);font-size:11.5px;font-weight:600;
+    background:var(--bg-soft);border:1px solid var(--line);color:var(--muted);
+    border-radius:999px;padding:7px 12px;cursor:pointer;white-space:nowrap;
+  }
+  .cat-tab.active{background:var(--teal);color:#0e1b26;border-color:var(--teal);}
+  .donut-legend{display:flex;flex-direction:column;gap:2px;margin-top:6px;}
+  .donut-legend-row{display:flex;align-items:center;gap:8px;padding:7px 2px;border-top:1px solid var(--line);font-size:12.5px;}
+  .donut-legend-row:first-child{border-top:none;}
+  .dl-name{flex:1;color:#dbe7ee;}
+  .dl-val{font-family:var(--f-mono);font-weight:600;color:var(--text);}
+  .dl-pct{font-family:var(--f-mono);color:var(--muted);font-size:11px;min-width:34px;text-align:right;}
   .erow{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line);}
   .erow:first-child{border-top:none;}
   .erow .cat-dot{flex:none;}
@@ -252,6 +268,20 @@
     </div>
   </details>
 
+  <details class="month" id="categoryPanel" open>
+    <summary class="mhead">
+      <div class="mtitle"><div class="mn">📊 Despesas por grupo</div></div>
+      <div class="badges">
+        <svg class="chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#8fa9bd" stroke-width="2.5"><path d="M9 18l6-6-6-6"/></svg>
+      </div>
+    </summary>
+    <div class="mbody">
+      <div class="divider"></div>
+      <div id="catTabs" class="cat-tabs"></div>
+      <div id="donutSvgWrap" style="margin:14px 0 6px;"></div>
+      <div id="donutLegend" class="donut-legend"></div>
+    </div>
+  </details>
 
   <div class="cat-legend" id="catLegend"></div>
 
@@ -413,7 +443,7 @@ const INCOME_SOURCES = [
 const clone = (o)=>JSON.parse(JSON.stringify(o));
 const STORAGE_KEY = 'trilha_financeira_v2';
 
-let CATALOG, MONTHS, INCOME, PAID;
+let CATALOG, MONTHS, INCOME, PAID, catTabMonth;
 
 function loadState(){
   let raw = null;
@@ -425,6 +455,7 @@ function loadState(){
       MONTHS = s.months || clone(DEFAULT_MONTHS);
       INCOME = s.income || {};
       PAID = s.paid || {};
+      catTabMonth = s.catTabMonth || null;
       return;
     }catch(e){}
   }
@@ -432,9 +463,10 @@ function loadState(){
   MONTHS = clone(DEFAULT_MONTHS);
   INCOME = {};
   PAID = {};
+  catTabMonth = null;
 }
 function saveState(){
-  try{ localStorage.setItem(STORAGE_KEY, JSON.stringify({catalog:CATALOG, months:MONTHS, income:INCOME, paid:PAID})); }catch(e){}
+  try{ localStorage.setItem(STORAGE_KEY, JSON.stringify({catalog:CATALOG, months:MONTHS, income:INCOME, paid:PAID, catTabMonth})); }catch(e){}
 }
 
 function fmt(n){ return 'R$ ' + n.toLocaleString('pt-BR', {minimumFractionDigits:2, maximumFractionDigits:2}); }
@@ -589,6 +621,7 @@ function renderAll(){
   document.getElementById('statLiberado').textContent = fmt(liberado);
 
   renderEditor();
+  renderCategorySection();
   saveState();
 }
 
@@ -773,6 +806,86 @@ function drawChart(containerId, saldoData, acumData, labels){
 }
 
 /* ============ EDITOR DE DESPESAS ============ */
+const CAT_ORDER = ['pai','fin','lote','moto','assin','tel','saude','var'];
+
+function computeCategoryTotals(monthKey){
+  const m = MONTHS.find(x=>x.key===monthKey);
+  if(!m) return {};
+  const totals = {};
+  activeItems(m).forEach(i=>{ totals[i.cat] = (totals[i.cat]||0) + i.value; });
+  return totals;
+}
+
+function selectCatTab(monthKey){
+  catTabMonth = monthKey;
+  saveState();
+  renderCategorySection();
+}
+
+function polarPoint(cx, cy, r, angleDeg){
+  const rad = (angleDeg - 90) * Math.PI / 180;
+  return { x: cx + r*Math.cos(rad), y: cy + r*Math.sin(rad) };
+}
+
+function renderCategorySection(){
+  if(!catTabMonth || !MONTHS.find(m=>m.key===catTabMonth)) catTabMonth = MONTHS[0].key;
+
+  const tabsEl = document.getElementById('catTabs');
+  if(tabsEl){
+    tabsEl.innerHTML = MONTHS.map(m=>
+      `<button class="cat-tab ${m.key===catTabMonth?'active':''}" onclick="selectCatTab('${m.key}')">${m.name.slice(0,3)}/${m.year.slice(2)}</button>`
+    ).join('');
+  }
+
+  const totals = computeCategoryTotals(catTabMonth);
+  const total = Object.values(totals).reduce((a,b)=>a+b,0);
+  const r = 70, sw = 24, cx = 100, cy = 100;
+  const present = CAT_ORDER.filter(k => (totals[k]||0) > 0);
+
+  let arcs = '', legend = '', angleAcc = 0;
+
+  present.forEach(catKey=>{
+    const val = totals[catKey] || 0;
+    const frac = total>0 ? val/total : 0;
+    const sweep = frac*360;
+
+    if(present.length===1){
+      // única categoria: círculo cheio evita o artefato de um arco de 360°
+      arcs += `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${CAT[catKey].color}" stroke-width="${sw}"/>`;
+    }else{
+      const startA = angleAcc;
+      const endA = angleAcc + sweep;
+      const p0 = polarPoint(cx, cy, r, startA);
+      const p1 = polarPoint(cx, cy, r, endA);
+      const largeArc = sweep > 180 ? 1 : 0;
+      arcs += `<path d="M ${p0.x.toFixed(3)} ${p0.y.toFixed(3)} A ${r} ${r} 0 ${largeArc} 1 ${p1.x.toFixed(3)} ${p1.y.toFixed(3)}" fill="none" stroke="${CAT[catKey].color}" stroke-width="${sw}" stroke-linecap="butt"/>`;
+    }
+    angleAcc += sweep;
+
+    const pct = total>0 ? (frac*100).toFixed(0) : '0';
+    legend += `<div class="donut-legend-row">
+      <span class="cat-dot" style="background:${CAT[catKey].color}"></span>
+      <span class="dl-name">${CAT[catKey].label}</span>
+      <span class="dl-val">${fmt(val)}</span>
+      <span class="dl-pct">${pct}%</span>
+    </div>`;
+  });
+
+  const monthObj = MONTHS.find(m=>m.key===catTabMonth);
+  const svgWrap = document.getElementById('donutSvgWrap');
+  if(svgWrap){
+    svgWrap.innerHTML = `
+      <svg viewBox="0 0 200 200" style="width:200px;height:200px;display:block;margin:0 auto;" shape-rendering="geometricPrecision">
+        <circle cx="100" cy="100" r="${r}" fill="none" stroke="#25415a" stroke-width="${sw}"/>
+        ${arcs}
+        <text x="100" y="96" text-anchor="middle" font-size="18" font-weight="700" fill="#eef3f6" style="font-family:var(--f-display)">${fmt(total)}</text>
+        <text x="100" y="116" text-anchor="middle" font-size="11" fill="#8fa9bd">${monthObj.name}/${monthObj.year}</text>
+      </svg>`;
+  }
+  const legendEl = document.getElementById('donutLegend');
+  if(legendEl) legendEl.innerHTML = legend || `<p style="font-size:12px;color:var(--muted);">Nenhuma despesa neste mês.</p>`;
+}
+
 function renderEditor(){
   const el = document.getElementById('editorList');
   el.innerHTML = '';
